@@ -1,0 +1,47 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      - run: sh mvnw -B -ntp verify
+      - name: Load the disposable example
+        env:
+          PGPASSWORD: local_ci_only
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f examples/shop.sql
+      - name: Test the packaged server over stdio
+        env:
+          MCP_DB_URL: jdbc:postgresql://localhost:5432/postgres
+          MCP_DB_USER: catalog_demo
+          MCP_DB_PASSWORD: demo_only
+          MCP_SCHEMA: shop
+          MCP_ALLOWED_VIEWS: order_totals,numbers,orders
+        run: node scripts/smoke.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: postgres-mcp-server
+          path: target/postgres-mcp-server.jar
+          if-no-files-found: error

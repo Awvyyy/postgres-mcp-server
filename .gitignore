@@ -1,0 +1,10 @@
+target/
+.env
+.env.*
+*.log
+*.pem
+*.key
+.idea/
+*.iml
+.vscode/
+__pycache__/
